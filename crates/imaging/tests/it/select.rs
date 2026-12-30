@@ -1317,6 +1317,57 @@ fn magnetic_off_the_image_follows_the_rim() {
     assert!(end.distance(onto_image(Point::new(from.0, from.1))) < 1.0, "the live segment ends at {end:?}, beside the pointer");
 }
 
+/// Anchors after the pointer went along `points` in steps of 3 px, the length it went, and the most it may be by the
+/// measure of `magnetic_off_the_image_follows_the_rim`.
+fn anchors_along(points: &[(f64, f64)]) -> (usize, f64, f64) {
+    let mut rig = rig("Magnetic Lasso", MagneticLassoTool::new(Rim), Fake::empty());
+    rig.fixture().room(egui::vec2(800.0, 400.0)).frame(Vec::new());
+    focus(&mut rig);
+    click(&mut rig, points[0], NONE);
+    let (mut from, mut travelled) = (points[0], 0.0);
+    for &to in &points[1..] {
+        let n = (to.0 - from.0).hypot(to.1 - from.1).div_euclid(3.0).max(1.0) as usize;
+        for k in 1..=n {
+            let t = k as f64 / n as f64;
+            inject(&mut rig, ToolInput::moved(at((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t))));
+        }
+        travelled += (to.0 - from.0).hypot(to.1 - from.1);
+        from = to;
+    }
+    let mut tool = rig.tool_mut();
+    let spacing = tool.tool().settings().spacing(1.0);
+    (tool.tool().outline().expect("open").anchors.len(), travelled, 2.0 + 2.0 * travelled / spacing)
+}
+
+#[trial]
+fn review_magnetic_moves_that_go_back_over_the_rim() {
+    let mut seen = Vec::new();
+    for (name, x) in [("beside the image", 440.0), ("on the image", 350.0)] {
+        for by in [20.0, 22.0, 25.0, 40.0] {
+            let mut points = vec![(300.0, 100.0), (x, 100.0)];
+            (0..12).for_each(|_| points.extend([(x, 100.0 + by), (x, 100.0)]));
+            seen.push((format!("up and down by {by} {name}"), anchors_along(&points)));
+        }
+    }
+    for (name, x) in [("beside the image", 450.0), ("on the image", 200.0)] {
+        for seed in 1..=6u64 {
+            let mut state = seed;
+            let mut next = |half: f64| {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                ((state >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0) * half
+            };
+            let mut points = vec![(300.0, 100.0)];
+            (0..60).for_each(|_| points.push((x + next(20.0), 150.0 + next(80.0))));
+            seen.push((format!("random moves {seed} {name}"), anchors_along(&points)));
+        }
+    }
+    for (name, (anchors, travelled, most)) in &seen {
+        println!("REVIEW {name}: {anchors} anchors for {travelled:.0} px, at most {most:.0} expected");
+    }
+    let over = seen.iter().filter(|(_, (anchors, _, most))| *anchors as f64 > *most).count();
+    assert_eq!(over, 0, "paths over the limit");
+}
+
 /// The points of the one `Commit` with the operation New in `events`.
 fn committed_polygon(events: &[SelectEvent]) -> Vec<Point> {
     match events {
