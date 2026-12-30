@@ -127,7 +127,7 @@ pub(super) fn parse_profile(bytes: &[u8]) -> Result<Profile, CmsError> {
     let lut = |s: &[u8; 4], a2b: bool| -> Result<Option<Lut>, CmsError> {
         match tag_data(s)? {
             // An abstract profile's AToB table can start in XYZ too.
-            Some(d) => parse_lut(d, a2b && color_space != ColorSpace::Xyz).map(Some),
+            Some(d) => parse_lut(d, a2b).map(Some),
             None => Ok(None),
         }
     };
