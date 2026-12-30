@@ -129,7 +129,8 @@ pub fn parse(text: &str) -> Result<Document> {
         }
         let timing = parse_timing_line(l).is_some();
         // Before the next cue, with or without an identifier, a line of spaces still separates.
-        let next_cue = spaces && (timing || lines.peek().is_some_and(|next| parse_timing_line(next).is_some()));
+        let has_text = block.last().is_some_and(|last| parse_timing_line(last).is_none());
+        let next_cue = spaces && (timing || has_text && lines.peek().is_some_and(|next| parse_timing_line(next).is_some()));
         spaces = false;
         if (blank || next_cue) && !block.is_empty() {
             blocks.push(std::mem::take(&mut block));
