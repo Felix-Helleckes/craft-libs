@@ -32,3 +32,24 @@ fn no_blank_line_layouts() {
     let d = parse("WEBVTT\n\n00:01.000 --> 00:02.000\none\n00:02.000 --> 00:03.000\ntwo\n\nNOTE x\ny\n\n00:03.000 --> 00:04.000\nthree\n").unwrap();
     assert_eq!((d.cues.len(), d.blocks), (3, vec!["NOTE x\ny".to_string()]));
 }
+
+#[test]
+fn both_together() {
+    for eol in ["\n", "\r\n"] {
+        let f = |s: &str| cues(&s.replace('\n', eol));
+        // YouTube's line of one space, and no blank line between the cues.
+        assert_eq!(
+            f(
+                "WEBVTT\n\n00:01.000 --> 00:02.000\n \n[Music]\n00:02.000 --> 00:03.000\n \nso this is\n00:03.000 --> 00:04.000\nso this is\n \n00:04.000 --> 00:05.000\nend\n"
+            ),
+            want(&[(None, "[Music]"), (None, "so this is"), (None, "so this is"), (None, "end")])
+        );
+        // A line of spaces before an identifier, then a cue that touches.
+        assert_eq!(
+            f("WEBVTT\n\n00:01.000 --> 00:02.000\none\n \nb\n00:02.000 --> 00:03.000\ntwo\n00:03.000 --> 00:04.000\n \nthree\n"),
+            want(&[(None, "one"), (Some("b"), "two"), (None, "three")])
+        );
+        // Only a line of spaces between two timing lines.
+        assert_eq!(f("WEBVTT\n\n00:01.000 --> 00:02.000\n \n00:02.000 --> 00:03.000\ntwo\n"), want(&[(None, ""), (None, "two")]));
+    }
+}
