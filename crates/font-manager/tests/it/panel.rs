@@ -992,9 +992,17 @@ fn a_replace_of_a_family_that_is_gone_keeps_the_new_one() {
 }
 
 /// Review: Retry after a Replace whose removal failed finishes the Replace, or still says that both families are there.
-#[trial]
-fn review_retry_after_a_failed_removal_finishes_the_replace() {
-    let mut rig = two_source_rig("same-name-replace-retry");
+fn review_retry(name: &str, craft: &[u8]) {
+    let root = root(name);
+    let hack = epaint_default_fonts::HACK_REGULAR.to_vec();
+    let files = HashMap::from([(HACK.to_owned(), hack), (CRAFT_HACK.to_owned(), craft.to_vec())]);
+    let store_dir = root.join("store");
+    std::fs::create_dir_all(&store_dir).unwrap();
+    std::fs::create_dir_all(root.join("usr/share/fonts")).unwrap();
+    let store = Arc::new(FakeStore::new(store_dir, files));
+    let panel = FontsPanel::new(Options::new(catalog(&root), store.clone(), Ok(two_source_index())));
+    let mut rig = show(panel, store, host_with(Arc::new(MemorySections::default()), Arc::new(InlineJobs)));
+    rig.allow();
     rig.type_into("Search", "Hack");
     rig.only("google/fonts");
     rig.click("Install");
@@ -1013,7 +1021,20 @@ fn review_retry_after_a_failed_removal_finishes_the_replace() {
     assert_eq!(state(&rig), (2, true, false), "both families are there and the failure is shown");
     let before = rig.store.calls().len();
     rig.click("Retry");
-    assert_eq!(state(&rig), (1, false, false), "after Retry: (families, Retry, Replace); calls {:?}", &rig.store.calls()[before..]);
+    // Finished, or asked again: never "installed" with both families there and nothing said.
+    let after = state(&rig);
+    assert!(after.0 == 1 || after.2, "after Retry (families, Retry, Replace): {after:?}; calls {:?}", &rig.store.calls()[before..]);
+}
+
+#[trial]
+fn review_retry_when_both_families_have_the_same_faces() {
+    review_retry("review-retry-same", epaint_default_fonts::HACK_REGULAR);
+}
+
+/// The new family has a face that the old one lacks.
+#[trial]
+fn review_retry_when_the_new_family_has_a_face_of_its_own() {
+    review_retry("review-retry-own", epaint_default_fonts::NOTO_EMOJI_REGULAR);
 }
 
 /// A family that shares a name with a font outside the font store is refused with the reason, and nothing is installed.
