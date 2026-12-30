@@ -313,9 +313,6 @@ impl<'a> ArtboardOverlay<'a> {
                     snap.is_none_or(|snap| snap.holds_over(along, position, across, moved, mods, SnapKinds::ALL))
                 },
             )
-            .finding(move |along: Axis, position: f64, across: (f64, f64)| {
-                snap.is_some_and(|snap| snap.has_target_at(along, position, across, mods, SnapKinds::ALL))
-            })
         };
         let items = self.items;
         let pressed = (0..items.len()).flat_map(|index| {
