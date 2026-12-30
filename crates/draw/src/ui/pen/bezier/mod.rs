@@ -1723,16 +1723,11 @@ impl<'a> BezierOverlay<'a> {
         self.report.select = Some(self.selecting(path, anchors, None));
     }
 
-    /// Runs the keys that pick a part or select anchors, in the order they were pressed, each from what the ones before
-    /// it left. Returns the focused part and the selection an arrow of the same pass acts on: what the keys before it
-    /// left, not what a later one picks. No selection stands for the one the pass began with.
-    fn run_picks<'i>(
-        &mut self,
-        cx: &mut Cx<'_, Self>,
-        paths: &[EditPath],
-        keyboard: &[&'i Item],
-        current: Option<&'i Item>,
-    ) -> (Option<&'i Item>, Option<PathSelection>) {
+    /// The keys of the focused overlay: picking parts, select all, nudges, Insert, Delete, Enter and Escape.
+    fn run_keys(&mut self, cx: &mut Cx<'_, Self>, space: &CanvasSpace, scene: &Scene, paths: &[EditPath]) {
+        let keyboard: Vec<&Item> = scene.items.iter().filter(|item| item.kind != Kind::Segment && item.shown).collect();
+        let active = cx.active_part();
+        let current: Option<&Item> = active.and_then(|part| keyboard.iter().copied().find(|item| item.part() == part));
         let keyed = self.tool.keyed();
         // Focus arriving at an anchor (Tab) selects it alone, as picking it does. A press holds the pointer's own
         // selection (Shift on a selected anchor takes it out, and the focus the press took must not put it back),
@@ -1748,35 +1743,12 @@ impl<'a> BezierOverlay<'a> {
         }
         // With Cmd (Ctrl) a page key is the canvas's: it scrolls sideways and picks no part.
         let steps = |mv: NavMove, mods: MoveMods| !(matches!(mv, NavMove::PageDown | NavMove::PageUp) && mods.lead);
-        let arrow = cx.intents().nudge_place();
-        let picks = |intent: &Intent| match intent {
-            Intent::Move(mv, mods) => steps(*mv, *mods),
-            Intent::Edit(_) => true,
-            _ => false,
-        };
-        let (mut focused, mut selection): (Option<&Item>, Option<PathSelection>) = (current, None);
-        let mut at_arrow = None;
-        while let Some((intent, place)) = cx.intents().take_where_placed(picks) {
-            if at_arrow.is_none() && arrow.is_some() && place > arrow {
-                at_arrow = Some((focused, selection.clone()));
-            }
-            let base = selection.as_ref().unwrap_or(self.selection);
-            let (mv, mods) = match intent {
-                Intent::Move(mv, mods) => (mv, mods),
-                Intent::Edit(EditCommand::SelectAll) if keyed => {
-                    if let Some(path) = Self::focused_path(base.path, paths, focused) {
-                        selection = Some(self.selecting(path.key, path.knot_refs().collect(), None));
-                        self.report.select.clone_from(&selection);
-                    }
-                    continue;
-                }
-                _ => continue,
-            };
-            let here = focused.and_then(|c| keyboard.iter().position(|item| item.part() == c.part()));
+        while let Some((mv, mods)) = cx.intents().take_move_where(steps) {
+            let here = current.and_then(|c| keyboard.iter().position(|item| item.part() == c.part()));
             let picked: Option<&Item> = match mv {
                 NavMove::PageDown | NavMove::PageUp if mods.extend => {
                     let anchors: Vec<&Item> = keyboard.iter().copied().filter(|item| item.kind == Kind::Anchor).collect();
-                    let at = focused.and_then(|c| anchors.iter().position(|a| a.path == c.path && a.knot == c.knot));
+                    let at = current.and_then(|c| anchors.iter().position(|a| a.path == c.path && a.knot == c.knot));
                     step(anchors.len(), at, mv == NavMove::PageDown).and_then(|i| anchors.get(i).copied())
                 }
                 NavMove::PageDown | NavMove::PageUp => step(keyboard.len(), here, mv == NavMove::PageDown).and_then(|i| keyboard.get(i).copied()),
@@ -1786,31 +1758,26 @@ impl<'a> BezierOverlay<'a> {
             };
             let Some(item) = picked else { continue };
             cx.focus_part(item.part());
-            focused = Some(item);
             if item.kind == Kind::Anchor {
-                let mut anchors = if mods.extend && base.path == Some(item.key) { base.anchors.clone() } else { Vec::new() };
+                let mut anchors = if mods.extend && self.selection.path == Some(item.key) { self.selection.anchors.clone() } else { Vec::new() };
                 if !anchors.contains(&item.knot) {
                     anchors.push(item.knot);
                 }
-                selection = Some(self.selecting(item.key, anchors, None));
-                self.report.select.clone_from(&selection);
+                self.report.select = Some(self.selecting(item.key, anchors, None));
             }
         }
-        at_arrow.unwrap_or((focused, selection))
-    }
-
-    /// The keys of the focused overlay: picking parts, select all, nudges, Insert, Delete, Enter and Escape.
-    fn run_keys(&mut self, cx: &mut Cx<'_, Self>, space: &CanvasSpace, scene: &Scene, paths: &[EditPath]) {
-        let keyboard: Vec<&Item> = scene.items.iter().filter(|item| item.kind != Kind::Segment && item.shown).collect();
-        let active = cx.active_part();
-        let current: Option<&Item> = active.and_then(|part| keyboard.iter().copied().find(|item| item.part() == part));
-        let (focused, selection) = self.run_picks(cx, paths, &keyboard, current);
-        if self.tool.keyed()
-            && let Some((direction, mods)) = cx.intents().take_nudge()
-        {
+        while let Some(command) = cx.intents().take_edit() {
+            if command == EditCommand::SelectAll
+                && keyed
+                && let Some(path) = self.focused_path(paths, current)
+            {
+                self.report.select = Some(self.selecting(path.key, path.knot_refs().collect(), None));
+            }
+        }
+        if keyed && let Some((direction, mods)) = cx.intents().take_nudge() {
             let distance = if mods.shift { NUDGE_FAR } else { NUDGE };
             let by = nudge_vector(&self.view_of(space), direction, distance);
-            match focused {
+            match current {
                 Some(Item { kind: Kind::Handle(side), key, knot, .. }) => {
                     if self.tool != BezierTool::Curvature
                         && let Some(k) = Self::path(paths, *key).and_then(|p| p.knot(*knot))
@@ -1820,11 +1787,10 @@ impl<'a> BezierOverlay<'a> {
                     }
                 }
                 _ => {
-                    let selection = selection.as_ref().unwrap_or(self.selection);
-                    if let Some(path) = selection.path
-                        && !selection.anchors.is_empty()
+                    if let Some(path) = self.selection.path
+                        && !self.selection.anchors.is_empty()
                     {
-                        let anchors = selection.anchors.clone();
+                        let anchors = self.selection.anchors.clone();
                         let edit = if self.tool == BezierTool::Curvature {
                             PathEdit::MoveCurvature { path, anchors, by, corner: false }
                         } else {
@@ -1862,8 +1828,9 @@ impl<'a> BezierOverlay<'a> {
     }
 
     /// The path ⌘A selects: the selection's, else the picked part's, else the only one.
-    fn focused_path<'p>(selected: Option<u64>, paths: &'p [EditPath], part: Option<&Item>) -> Option<&'p EditPath> {
-        selected
+    fn focused_path<'p>(&self, paths: &'p [EditPath], part: Option<&Item>) -> Option<&'p EditPath> {
+        self.selection
+            .path
             .and_then(|key| Self::path(paths, key))
             .or_else(|| part.and_then(|item| paths.get(item.path)))
             .or_else(|| if paths.len() == 1 { paths.first() } else { None })
