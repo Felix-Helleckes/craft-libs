@@ -1034,7 +1034,7 @@ fn review_retry_when_both_families_have_the_same_faces() {
 /// The new family has a face that the old one lacks.
 #[trial]
 fn review_retry_when_the_new_family_has_a_face_of_its_own() {
-    review_retry("review-retry-own", epaint_default_fonts::NOTO_EMOJI_REGULAR);
+    review_retry("review-retry-own", epaint_default_fonts::UBUNTU_LIGHT);
 }
 
 /// A family that shares a name with a font outside the font store is refused with the reason, and nothing is installed.
