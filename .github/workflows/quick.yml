@@ -1,0 +1,56 @@
+# Only on this fork, for branches named quick/**: clippy and tests of the crates listed in .github/quick-packages.
+name: Quick
+on:
+  push:
+    branches: ["quick/**"]
+permissions:
+  contents: read
+concurrency:
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: "5"
+  RUST_BACKTRACE: 1
+  CRAFT_PRINT_REQUIRE_QUEUE: "0"
+  CRAFT_HOSTILE_DIVISOR: "8"
+  PROPTEST_CASES: "64"
+  PROPTEST_RNG_SEED: "1592629887"
+jobs:
+  quick:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [clippy, tests]
+    name: ${{ matrix.what }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: storytold/craft-common-actions/actions/gate-setup@main
+        with:
+          craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
+          linux-env: WGPU_BACKEND=vulkan
+          dev-strip: "true"
+          packages: mesa-vulkan-drivers libvulkan1 libdbus-1-dev libwayland-dev
+          tools: cargo-nextest@0.9.150
+          cache-version: quick
+          cache-job: quick
+          cache-workspace-crates: "false"
+          cache-save: "false"
+          writes: "false"
+          setup-command: bash scripts/ci-test-inputs.sh
+      - name: Run
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=(); for name in $(cat .github/quick-packages); do p+=(-p "$name"); done
+          if [ "${{ matrix.what }}" = clippy ]; then
+            cargo fmt --check "${p[@]}"
+            cargo clippy "${p[@]}" --all-targets --all-features --locked -- -D warnings
+          else
+            cargo nextest run "${p[@]}" --tests --all-features --locked --profile ci --config .config/cargo-dev.toml --config .config/cargo-ci.toml --no-fail-fast
+          fi
