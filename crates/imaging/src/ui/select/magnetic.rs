@@ -460,7 +460,7 @@ impl<T: EdgeTracer> MagneticLassoTool<T> {
             o.anchors.push(o.path.len() - 1);
             // Edges are looked for along the pointer's path from where it passed the new point, measured where the
             // tracer takes the path: off the image, the pointer passes a point on the rim beside it.
-            let far = |q: &Point| tracer.place(*q).distance(point);
+            let far = |q: &Point| q.distance(point);
             let near = o.trail.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map_or(0, |(i, _)| i);
             let rest: Vec<Point> = o.trail.iter().skip(near + 1).copied().collect();
             o.trail = std::iter::once(point).chain(rest).collect();
