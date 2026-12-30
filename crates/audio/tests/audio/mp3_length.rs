@@ -33,3 +33,53 @@ fn mp3_probe_length_matches_the_decoded_length() {
         assert_eq!(probe(&file, Some("mp3")).unwrap().frames, buf.frames() as u64, "probed frames, end padding {padding}");
     }
 }
+
+/// Scratch: files of ffmpeg and LAME, with the length ffmpeg decodes; `cut*` are stream copies.
+#[test]
+fn rv_real_files_have_the_length_ffmpeg_decodes() {
+    let files: [(&str, &[u8], u64); 4] = [
+        ("a", include_bytes!("../fixtures/rv/a.mp3"), 132_300),
+        ("b", include_bytes!("../fixtures/rv/b.mp3"), 66_679),
+        ("cut", include_bytes!("../fixtures/rv/cut.mp3"), 44_399),
+        ("cut22", include_bytes!("../fixtures/rv/cut22.mp3"), 21_935),
+    ];
+    let got: Vec<_> =
+        files.iter().map(|(n, f, _)| (*n, probe(f, Some("mp3")).unwrap().frames, decode(f, Some("mp3")).unwrap().1.frames() as u64)).collect();
+    let want: Vec<_> = files.iter().map(|&(n, _, len)| (n, len, len)).collect();
+    assert_eq!(got, want);
+}
+
+/// Scratch: the paddings around the decoder's delay, and streams about as short as the skip.
+#[test]
+fn rv_boundaries() {
+    for frames in [1, 2, 8] {
+        for delay in [0, 576, 1105, 4095] {
+            for padding in [0, 1, 528, 529, 530, 4095] {
+                let file = tagged_mp3(frames, delay, padding);
+                let want = (frames as u64 * 1152).saturating_sub(u64::from(delay) + u64::from(padding.max(529)));
+                let probed = probe(&file, Some("mp3")).map(|i| i.frames).ok();
+                let decoded = decode(&file, Some("mp3")).map(|(_, b)| b.frames() as u64).ok();
+                assert_eq!((probed, decoded), (Some(want), Some(want)), "{frames} frames, delay {delay}, padding {padding}");
+            }
+        }
+    }
+}
+
+/// Scratch: blocks and a seek near the end agree with the length.
+#[test]
+fn rv_seek_near_the_end() {
+    use craft_audio::{DecodeOptions, Decoder};
+    let file = include_bytes!("../fixtures/rv/cut.mp3");
+    let whole = decode(file, Some("mp3")).unwrap().1;
+    let len = whole.frames() as u64;
+    for at in [0, 5000, len - 700, len - 1] {
+        let mut d = Decoder::from_bytes(file, Some("mp3"), &DecodeOptions::default()).unwrap();
+        assert_eq!(d.info().frames, len);
+        assert_eq!(d.seek(at).unwrap(), at);
+        let mut n = 0;
+        while let Some(b) = d.next_block().unwrap() {
+            n += b.frames() as u64;
+        }
+        assert_eq!(n, len - at, "from {at}");
+    }
+}
