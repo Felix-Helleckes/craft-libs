@@ -422,7 +422,7 @@ pub(crate) fn decode(bytes: &[u8], mode: Mode, limits: &Limits) -> Result<RawIma
         _ if cygm => (coolpix::CYGM_WHITE, crate::LevelSource::Fallback),
         (Some(white), _) => (white, crate::LevelSource::Fallback),
         (None, Mode::Full) => {
-            lowest_colour_white(samples, w, crop, &cfa, bits).unwrap_or_else(|| white_from_data_sourced(&active_rows(samples, w, crop), bits))
+            lowest_colour_white(samples, w, Rect::new(0, 0, w, h), &cfa, bits).unwrap_or_else(|| white_from_data_sourced(&active_rows(samples, w, crop), bits))
         }
         (None, Mode::Header) => (((1u32 << bits.clamp(1, 16)) - 1) as f32, crate::LevelSource::Fallback),
     };
