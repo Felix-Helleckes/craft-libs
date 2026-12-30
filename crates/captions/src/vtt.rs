@@ -128,9 +128,10 @@ pub fn parse(text: &str) -> Result<Document> {
             continue;
         }
         let timing = parse_timing_line(l).is_some();
-        // A second timing line starts the next cue, even with no blank line before it. Before an identifier and a
-        // timing line, a line of spaces still separates.
-        let next_cue = (in_cue && timing) || (spaces && lines.peek().is_some_and(|next| parse_timing_line(next).is_some()));
+        // A second timing line starts the next cue, even with no blank line before it. A line of spaces separates a cue that
+        // has text from the next one's identifier.
+        let has_text = block.last().is_some_and(|last| parse_timing_line(last).is_none());
+        let next_cue = (in_cue && timing) || (spaces && has_text && lines.peek().is_some_and(|next| parse_timing_line(next).is_some()));
         spaces = false;
         if (blank || next_cue) && !block.is_empty() {
             blocks.push(std::mem::take(&mut block));
