@@ -5908,6 +5908,9 @@ These change `SystemClipboard`'s `capture_offer`, `read_paste_from` and `read_fi
 - The boolean and Pathfinder operations, `regions` and `FaceMerger` leave one anchor where two outlines cross. They could
   leave two, up to 0.0006 apart, so an app that rounds corners found an edge there with no room for a corner. The faces
   around a crossing get the same anchor, so no gap opens between them.
+### craft-captions: a WebVTT cue without a blank line before it is read
+
+- A timing line right after a cue's text starts the next cue, as the WebVTT standard has it. It was kept as part of the text, and the cue it starts was lost.
 
 ### craft-pathops: a point inside a thin curved wall
 
