@@ -239,3 +239,27 @@ fn a_heading_added_with_the_default_gallery_gives_the_frame_of_its_base() {
     let f = &frames(&d)[0];
     assert_eq!((f.x, f.h), (72.0, Some(25.0)));
 }
+
+#[test]
+fn review_a_zero_spacing_over_the_styles_survives_a_save() {
+    let styles = style("Address", "", Some(r#"w:w="4320" w:hSpace="187" w:vSpace="100" w:y="966""#))
+        + &style("Close", "Address", Some(r#"w:hSpace="0" w:vSpace="0""#));
+    let d = read(&styles, &para("Address", r#"w:hSpace="0" w:vSpace="0""#));
+    let back = craft_docx::read(&craft_docx::write(&d).unwrap()).unwrap();
+    let space = |f: TextFrame| (f.h_space, f.v_space);
+    assert_eq!(space(frames(&d)[0].clone()), (0.0, 0.0), "read");
+    assert_eq!(space(frame_of(&d, "Close")), (0.0, 0.0), "style read");
+    let got = (space(frames(&back)[0].clone()), space(frame_of(&back, "Close")));
+    assert_eq!(got, ((0.0, 0.0), (0.0, 0.0)), "after a save");
+}
+
+#[test]
+fn review_an_inherited_frame_survives_a_save() {
+    let styles = style("Address", "", Some(ADDRESS)) + &style("Narrow", "Address", Some(r#"w:w="2000""#));
+    let body = [r#"w:wrap="notBeside""#, r#"w:x="100" w:yAlign="inline""#, r#"w:x="0""#, r#"w:hRule="exact" w:anchorLock="0""#].map(|f| para("Address", f)).concat()
+        + &para("Narrow", r#"w:hAnchor="page""#);
+    let d = read(&styles, &body);
+    let back = craft_docx::read(&craft_docx::write(&d).unwrap()).unwrap();
+    assert_eq!(frames(&back), frames(&d));
+    assert_eq!(frame_of(&back, "Narrow"), frame_of(&d, "Narrow"));
+}
