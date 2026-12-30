@@ -991,6 +991,28 @@ fn a_replace_of_a_family_that_is_gone_keeps_the_new_one() {
     assert_eq!(rig.store.calls().iter().filter(|call| matches!(call, Call::Remove(_))).count(), 1, "the job removes nothing");
 }
 
+/// Review: Retry after a Replace whose removal failed finishes the Replace, or still says that both families are there.
+#[trial]
+fn review_retry_after_a_failed_removal_finishes_the_replace() {
+    let mut rig = two_source_rig("same-name-replace-retry");
+    rig.type_into("Search", "Hack");
+    rig.only("google/fonts");
+    rig.click("Install");
+    rig.only(CRAFT_SOURCE);
+    rig.click("Install");
+    // The old family's folder can't be removed this time, and can be again after.
+    let old = rig.store.installed_families().remove(0);
+    let aside = old.dir.with_extension("aside");
+    std::fs::rename(&old.dir, &aside).unwrap();
+    rig.click("Replace");
+    std::fs::rename(&aside, &old.dir).unwrap();
+    assert_eq!(rig.store.installed_families().len(), 2, "the new family is in, the old one is still there");
+    assert!(rig.present("Retry"), "the failure is shown");
+    rig.click("Retry");
+    let families = rig.store.installed_families();
+    assert!(families.len() == 1 || rig.present("Retry") || rig.present("Replace"), "Retry reports success with both installed: {families:?}");
+}
+
 /// A family that shares a name with a font outside the font store is refused with the reason, and nothing is installed.
 #[trial]
 fn a_system_font_of_the_same_name_refuses_the_install() {
