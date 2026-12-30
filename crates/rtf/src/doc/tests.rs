@@ -2435,3 +2435,97 @@ fn metadata_text_controls_keep_punctuation_and_use_the_selected_font_code_page()
     assert_eq!(flow.meta.title, "A—аà");
     assert_eq!(texts(&flow), ["Normal:Body"]);
 }
+
+/// The text and the resolved character formatting of the runs of each paragraph.
+fn review_runs(d: &Document) -> Vec<Vec<(String, bool, f32, String)>> {
+    let paras = d.body.iter().filter_map(|b| b.as_para());
+    paras
+        .map(|p| {
+            let mut at = 0;
+            let mut runs = Vec::new();
+            for r in &p.runs {
+                let c = d.styles.resolve_char(p.props.style.as_deref(), &r.props);
+                runs.push((p.text[at..at + r.len].to_string(), c.bold, c.size, c.font.to_string()));
+                at += r.len;
+            }
+            runs
+        })
+        .collect()
+}
+
+fn review_sheet(id: &str, chr: craft_wordmodel::props::CharProps) -> craft_wordmodel::styles::StyleSheet {
+    use craft_wordmodel::styles::{Style, StyleKind, StyleSheet};
+    let mut sheet = StyleSheet::builtin();
+    sheet.styles.retain(|s| s.id != id);
+    sheet.styles.push(Style { id: id.into(), name: id.into(), kind: StyleKind::Paragraph, chr, ..Default::default() });
+    sheet
+}
+
+#[test]
+fn review_text_that_starts_with_a_digit_stays_after_direct_spacing() {
+    let mut doc = doc_with(Vec::new(), Vec::new());
+    for text in ["2026 budget", " leading space", "Text"] {
+        let mut p = craft_wordmodel::Paragraph::with_text(text, craft_wordmodel::props::CharProps::default());
+        p.props.space_after = Some(6.0);
+        doc.body.push(craft_wordmodel::para_block(p));
+    }
+    let back = import(export(&doc).as_bytes()).unwrap();
+    let texts: Vec<String> = back.body.iter().filter_map(|b| b.as_para()).map(|p| p.text.clone()).collect();
+    assert_eq!(texts, ["2026 budget", " leading space", "Text"]);
+}
+
+#[test]
+fn review_text_that_is_not_bold_in_a_bold_style_stays_so() {
+    use craft_wordmodel::props::CharProps;
+    let sheet = review_sheet("Strong", CharProps { bold: Some(true), ..Default::default() });
+    let mut p = craft_wordmodel::Paragraph::with_text("plain", CharProps { bold: Some(false), ..Default::default() });
+    p.props.style = Some("Strong".into());
+    let mut doc = doc_with(vec![p], Vec::new());
+    doc.styles = sheet.into();
+    assert!(!review_runs(&doc)[0][0].1);
+    let rtf = export(&doc);
+    assert!(rtf.contains("\\b0 ") || !rtf.contains("\\b\\"), "{rtf}");
+    let back = import(rtf.as_bytes()).unwrap();
+    assert!(!review_runs(&back)[0][0].1, "{:?}\n{rtf}", review_runs(&back));
+}
+
+#[test]
+fn review_body_text_keeps_the_font_and_size_of_its_style() {
+    use craft_wordmodel::props::CharProps;
+    let sheet = review_sheet("Letter", CharProps { font: Some("Georgia".into()), size: Some(9.0), bold: Some(true), ..Default::default() });
+    let mut p = craft_wordmodel::Paragraph::with_text("Dear", CharProps::default());
+    p.props.style = Some("Letter".into());
+    let mut doc = doc_with(vec![p], Vec::new());
+    doc.styles = sheet.into();
+    let rtf = export(&doc);
+    let back = import(rtf.as_bytes()).unwrap();
+    assert_eq!(review_runs(&back), review_runs(&doc), "{rtf}");
+}
+
+#[test]
+fn review_a_heading_keeps_its_size_and_weight() {
+    use craft_wordmodel::props::CharProps;
+    let mut sheet = craft_wordmodel::styles::StyleSheet::builtin();
+    let h = sheet.styles.iter_mut().find(|s| s.id == "Heading1").unwrap();
+    h.chr = CharProps { font: Some("Georgia".into()), size: Some(18.0), bold: Some(true), ..Default::default() };
+    let mut p = craft_wordmodel::Paragraph::with_text("Head", CharProps::default());
+    p.props.style = Some("Heading1".into());
+    let mut doc = doc_with(vec![p], Vec::new());
+    doc.styles = sheet.into();
+    let rtf = export(&doc);
+    let back = import(rtf.as_bytes()).unwrap();
+    assert_eq!(review_runs(&back), review_runs(&doc), "{rtf}");
+}
+
+#[test]
+fn review_a_drawn_line_stays_in_a_document_with_its_own_styles() {
+    use craft_wordmodel::props::{Border, Borders, CharProps};
+    let sheet = review_sheet("Letter", CharProps { size: Some(9.0), ..Default::default() });
+    let mut p = craft_wordmodel::Paragraph::with_text("", CharProps::default());
+    p.props.style = Some("Letter".into());
+    p.props.borders = Some(Borders { bottom: Some(Border::default()), ..Default::default() });
+    let mut doc = doc_with(vec![p], Vec::new());
+    doc.styles = sheet.into();
+    let rtf = export(&doc);
+    assert!(rtf.contains("\\brdrb"), "{rtf}");
+}
