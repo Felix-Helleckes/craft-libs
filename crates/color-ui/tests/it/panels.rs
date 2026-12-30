@@ -3630,3 +3630,36 @@ fn a_palette_describes_global_and_spot_swatches() {
     assert!(spot.contains("spot") && !spot.contains("global"), "the ink swatch describes its spot kind: {spot:?}");
     assert!(combined.contains("spot") && combined.contains("invertiert"), "both the spot kind and translated inverted mark are read: {combined:?}");
 }
+
+/// Probe: what the arrow keys and the wheel do on a Web Color slider, with an 8-bit and a Float32 model.
+#[trial]
+fn probe_web_color_keys_and_wheel() {
+    let mut seen = Vec::new();
+    for float in [false, true] {
+        for input in ["right", "up", "left", "wheel"] {
+            let state = ColorPanelState { mode: ColorPanelMode::WebColorSliders, ..Default::default() };
+            let mut rig = PanelRig::with_model(state, COLOR_ROOM, true, true, float.then(FloatRgbModel::bounded));
+            rig.set_colors([Srgba::rgb(0.4, 0.2, 0.0), BLUE]);
+            let red = slider(&rig, 0);
+            rig.fixture.access(AccessActionKind::Focus, &red).settle();
+            match input {
+                "right" => drop(rig.fixture.key(Key::ArrowRight, Modifiers::NONE).settle()),
+                "up" => drop(rig.fixture.key(Key::ArrowUp, Modifiers::NONE).settle()),
+                "left" => drop(rig.fixture.key(Key::ArrowLeft, Modifiers::NONE).settle()),
+                _ => {
+                    rig.fixture.frame(vec![moved(red.center())]);
+                    rig.fixture.frame(vec![egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Line,
+                        delta: Vec2::new(0.0, 1.0),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Wheel,
+                        modifiers: Modifiers::NONE,
+                    }]);
+                    rig.fixture.settle();
+                }
+            }
+            seen.push(format!("float {float} {input}: red {} after {} edits", rig.colors.get()[0].r, rig.edits.borrow().len()));
+        }
+    }
+    panic!("PROBE {seen:#?}");
+}
