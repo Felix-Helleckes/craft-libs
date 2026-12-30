@@ -1002,15 +1002,18 @@ fn review_retry_after_a_failed_removal_finishes_the_replace() {
     rig.click("Install");
     // The old family's folder can't be removed this time, and can be again after.
     let old = rig.store.installed_families().remove(0);
-    let aside = old.dir.with_extension("aside");
-    std::fs::rename(&old.dir, &aside).unwrap();
+    let writable = |on: bool| {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&old.dir, std::fs::Permissions::from_mode(if on { 0o755 } else { 0o555 })).unwrap();
+    };
+    writable(false);
     rig.click("Replace");
-    std::fs::rename(&aside, &old.dir).unwrap();
-    assert_eq!(rig.store.installed_families().len(), 2, "the new family is in, the old one is still there");
-    assert!(rig.present("Retry"), "the failure is shown");
+    writable(true);
+    let state = |rig: &Rig| (rig.store.installed_families().len(), rig.present("Retry"), rig.present("Replace"));
+    assert_eq!(state(&rig), (2, true, false), "both families are there and the failure is shown");
+    let before = rig.store.calls().len();
     rig.click("Retry");
-    let families = rig.store.installed_families();
-    assert!(families.len() == 1 || rig.present("Retry") || rig.present("Replace"), "Retry reports success with both installed: {families:?}");
+    assert_eq!(state(&rig), (1, false, false), "after Retry: (families, Retry, Replace); calls {:?}", &rig.store.calls()[before..]);
 }
 
 /// A family that shares a name with a font outside the font store is refused with the reason, and nothing is installed.
