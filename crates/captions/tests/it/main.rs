@@ -8,6 +8,7 @@ mod mcc_padded_start;
 mod mov_text;
 mod pjs_realtext_jacosub;
 mod roundtrip;
+mod rv_gap;
 mod ttml_body_styles;
 mod ttml_body_timing;
 mod ttml_clock_overflow;
