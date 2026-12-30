@@ -512,3 +512,31 @@ fn a_click_changes_no_slice_and_a_drag_with_no_target_keeps_the_axis_it_did_not_
     });
     assert_eq!(moved.map(|rect| rect.x0), Some(40.5), "a drag straight down leaves x alone");
 }
+
+/// Review probe: a press held on a slice past the longest click, the pointer never moving, with a target 2 px from the
+/// right edge only.
+#[trial]
+fn review_probe_a_slice_held_without_moving_stays() {
+    let mut targets = craft_behavior::geometry::SnapTargets::new();
+    let edge = craft_behavior::geometry::SnapKind::LayerEdge;
+    targets.add(craft_behavior::geometry::SnapTarget::new(craft_behavior::Axis::Y, 142.0, edge));
+    let snap = craft_ui::canvas::Snap::new(std::sync::Arc::new(targets), craft_behavior::geometry::SnapOptions::default());
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let (slices, seen) = (items(), Rc::clone(&events));
+    let mut tool = SliceTool::new();
+    tool.mode(SliceMode::Select).items(&slices).selected(Some(1));
+    let mut rig = ToolFixture::with_snap("Slices", tool, view, snap, move |ui, body| {
+        let overlay = SliceOverlay::new("Slices", &slices).pick(true).selected_slice(1);
+        seen.borrow_mut().extend(overlay.show_at(ui, body.rect).events);
+    });
+    let from = at(&mut rig, 90.0, 80.0);
+    let fixture = rig.fixture();
+    fixture.frame(vec![craft_ui::testing::pointer::moved(from)]);
+    fixture.frame(vec![craft_ui::testing::pointer::press(from)]);
+    fixture.advance(craft_behavior::press::MAX_CLICK_TIME * 2.0);
+    fixture.frame(Vec::new());
+    fixture.frame(Vec::new());
+    fixture.frame(vec![craft_ui::testing::pointer::release(from)]);
+    let events = events.borrow();
+    assert!(!events.iter().any(|event| matches!(event, SliceEvent::Move { .. })), "the slice moved: {events:?}");
+}
