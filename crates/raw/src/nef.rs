@@ -1281,6 +1281,38 @@ mod tests {
         assert!(white(3994, 4080) <= 3994.0);
     }
 
+    /// Review: the same with the levels on every side of a crop that starts at an odd column and row, for each phase.
+    #[test]
+    fn review_levels_on_every_side_of_an_offset_crop() {
+        let (w, h) = (80usize, 72usize);
+        for (cx, cy) in [(8usize, 4usize), (7, 4), (8, 3), (7, 3)] {
+            let (cw, ch) = (64usize, 60usize);
+            let white = |green: u16, border: u16| {
+                let level = |x: usize, y: usize| {
+                    if x < cx || y < cy || x >= cx + cw || y >= cy + ch {
+                        border
+                    } else if y < 36 && (x + y) % 2 == 1 {
+                        green
+                    } else {
+                        300 + ((x + y) % 64) as u16
+                    }
+                };
+                let strip = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| level(x, y).to_be_bytes()).collect();
+                let mut note = IfdBuilder::new();
+                note.set(CROP_AREA, Value::Long(vec![cx as u32, cy as u32, cw as u32, ch as u32]));
+                let file = nef_with_note(1, 12, vec![strip], w as u32, h as u32, h as u32, Some(note));
+                let raw = decode(&file, Mode::Full, &Limits::default()).unwrap();
+                println!("REVIEW crop {:?} green {green} border {border}: white {:?} {:?}", raw.crop, raw.white, raw.level_sources.white);
+                raw.white[0]
+            };
+            for border in [3230, 4080, 4095] {
+                assert_eq!(white(900, border), 4095.0, "dark, crop at {cx}, {cy}, border {border}");
+                assert_eq!(white(3994, border), white(3994, 300), "blown, crop at {cx}, {cy}, border {border}");
+            }
+            assert!(white(3994, 4095) <= 3994.0);
+        }
+    }
+
     /// storytold/lightcraft#976: the D7000 and D5100 record no CropArea, and their 36 masked columns at ~600 were developed as a
     /// coloured bar. Their measured area applies to the measured models, data sizes and depths only.
     #[test]
