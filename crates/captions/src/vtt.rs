@@ -117,26 +117,12 @@ pub fn parse(text: &str) -> Result<Document> {
     // blocks
     let mut block: Vec<&str> = Vec::new();
     let mut blocks: Vec<Vec<&str>> = Vec::new();
-    // `in_cue`: the block has its timing line. `spaces`: the line before held only spaces.
-    let (mut in_cue, mut spaces) = (false, false);
-    while let Some(l) = lines.next() {
-        let blank = l.trim().is_empty();
-        // Only an empty line ends a cue. YouTube's automatic captions write a line without words as one space, often
-        // before the line that has the words. Such a line is dropped from the text, as `write` does.
-        if in_cue && blank && !l.is_empty() {
-            spaces = true;
-            continue;
-        }
-        let timing = parse_timing_line(l).is_some();
-        // Before the next cue, with or without an identifier, a line of spaces still separates.
-        let next_cue = spaces && (timing || lines.peek().is_some_and(|next| parse_timing_line(next).is_some()));
-        spaces = false;
-        if (blank || next_cue) && !block.is_empty() {
-            blocks.push(std::mem::take(&mut block));
-            in_cue = false;
-        }
-        if !blank {
-            in_cue |= timing;
+    for l in lines {
+        if l.trim().is_empty() {
+            if !block.is_empty() {
+                blocks.push(std::mem::take(&mut block));
+            }
+        } else {
             block.push(l);
         }
     }

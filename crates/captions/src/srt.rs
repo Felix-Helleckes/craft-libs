@@ -69,14 +69,8 @@ pub fn parse(text: &str) -> Result<Document> {
         let mut text_lines: Vec<&str> = Vec::new();
         while i < lines.len() {
             let l = lines[i];
-            // An empty line ends a cue once it has text. ffmpeg writes a caption line without words as one space or as an
-            // empty line, also before the line that has the words.
-            if l.is_empty() && !text_lines.is_empty() {
-                break;
-            }
             if l.trim().is_empty() {
-                i += 1;
-                continue;
+                break;
             }
             if parse_timing_line(l).is_some() {
                 break;
